@@ -515,7 +515,8 @@ async function cloud(){
   return client=c;
 }
 const extOf=b=>({'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/ogg':'ogg','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[(b.type||'').split(';')[0]]||'mp3';
-function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[\\/:*?"<>|]/g,'')+'.'+extOf(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+function download(blob,name){
+  if(window.BRKApp)return appSave(blob,name+'.'+extOf(blob));const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[\\/:*?"<>|]/g,'')+'.'+extOf(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function addTrack(name,artist,blob){const t={id:Date.now()+'-'+Math.random(),name,artist,blob,fav:false};tracks.push(t);save(t);render();prepare([t]);return t}
 async function feed(){
   const F=$('feed'),msg=m=>{F.innerHTML='';const d=el('div','empty');d.textContent=m;F.append(d)};
@@ -787,6 +788,27 @@ document.querySelectorAll('#src button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#src button').forEach(x=>x.classList.toggle('on',x===b));
   const y=b.dataset.s==='yt';$('feed').hidden=y;$('ybox').hidden=!y;if(y&&!$('yq').value)ysavedShow();
 });
+
+/* ---------- Android uygulaması ---------- */
+async function appSave(blob,name){
+  BRKApp.saveStart(name,(blob.type||'audio/mpeg').split(';')[0]);
+  for(let i=0;i<blob.size;i+=393216){
+    const u=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(blob.slice(i,i+393216))});
+    BRKApp.saveChunk(u.slice(u.indexOf(',')+1));
+  }
+  BRKApp.saveEnd();
+}
+function appState(){if(!window.BRKApp)return;cur?BRKApp.state(cur.name,cur.artist,!audio.paused):BRKApp.stop()}
+['play','pause','emptied','loadedmetadata'].forEach(n=>audio.addEventListener(n,()=>setTimeout(appState)));
+/* Uygulama arka plana geçince YouTube videosu duraklar */
+window.brkHidden=()=>{if(yp&&yp.pauseVideo)yp.pauseVideo()};
+/* Geri tuşu açık ekranı kapatır */
+window.brkBack=()=>{
+  for(const [id,btn] of [['yt','yClose'],['editor','eClose'],['watch','wClose'],['player','close']])if($(id).classList.contains('open')){$(btn).click();return true}
+  if($('menu').classList.contains('open')){$('menu').classList.remove('open');return true}
+  if(view!=='home'){go('home');return true}
+  return false;
+};
 
 (async()=>{db=await openDB();tracks=await load();render();sync();prepare(tracks)})();
 </script>
