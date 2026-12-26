@@ -167,8 +167,9 @@ video{width:100%;border-radius:14px;margin-top:14px;max-height:36vh;background:#
     <div id="home"></div>
   </div>
   <div class="view" id="v-explore"><h1>Keşfet</h1>
-    <div class="tabs" id="src"><button class="on" data-s="com">Topluluk</button><button data-s="yt">YouTube</button></div>
+    <div class="tabs" id="src"><button class="on" data-s="com">Topluluk</button><button data-s="yt">YouTube</button><button data-s="ov">İndirilebilir</button></div>
     <div id="feed"></div>
+    <div id="obox" hidden><div class="yrowin"><input type="search" id="oq" placeholder="lofi, piano, chill…" enterkeyhint="search"><button id="ogo">Ara</button></div><div class="count">İNDİRMESİ SERBEST MÜZİKLER</div><div id="ores"></div></div>
     <div id="ybox" hidden><div class="yrowin"><input type="search" id="yq" placeholder="Link yapıştır ya da ara" enterkeyhint="search"><button id="ygo">Aç</button></div><div id="yres"></div></div></div>
   <div class="view" id="v-lib">
     <h1 id="hello">Kitaplık</h1>
@@ -786,7 +787,7 @@ $('yq').onkeydown=e=>{if(e.key==='Enter')ysearch()};
 audio.addEventListener('play',()=>{if(yp&&yp.pauseVideo)yp.pauseVideo()});
 document.querySelectorAll('#src button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#src button').forEach(x=>x.classList.toggle('on',x===b));
-  const y=b.dataset.s==='yt';$('feed').hidden=y;$('ybox').hidden=!y;if(y&&!$('yq').value)ysavedShow();
+  const k=b.dataset.s,y=k==='yt';$('feed').hidden=k!=='com';$('ybox').hidden=!y;$('obox').hidden=k!=='ov';if(y&&!$('yq').value)ysavedShow();
 });
 
 /* ---------- Android uygulaması ---------- */
@@ -809,6 +810,51 @@ window.brkBack=()=>{
   if(view!=='home'){go('home');return true}
   return false;
 };
+
+/* ---------- İndirilebilir müzik (Openverse: Creative Commons lisanslı) ---------- */
+let ojob=0;
+const lic=x=>x.license==='cc0'?'CC0':x.license==='pdm'?'Kamu malı':'CC '+String(x.license).toUpperCase();
+function orow(x){
+  const row=el('div','row'),hit=el('button','hit'),a=el('div','art'),m=el('div','meta'),n=el('p'),s=el('small');
+  const name=x.title||'Adsız',by=(x.creator||'Bilinmeyen')+' · '+lic(x),cover=drawCover(name);
+  a.style.backgroundImage=`url("${cover}")`;n.textContent=name;s.textContent=by;m.append(n,s);hit.append(a,m);
+  hit.onclick=async()=>{cur={id:'ov'+x.id,name,artist:by,fav:false,net:true,url:x.url,src:cover};cur.cols=await twoColors(cover);audio.src=x.url;audio.play().catch(()=>{});sync()};
+  const du=el('span','dur');du.textContent=x.duration?fmt(x.duration/1000):'';
+  const done=()=>tracks.some(t=>t.ov===x.id);
+  const get=el('button','icon'+(done()?' liked':''),svg(done()?'<path d="M5 12l5 5 9-10"/>':'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'));
+  get.setAttribute('aria-label','İndir');
+  get.onclick=async()=>{
+    if(done())return toast('Zaten kitaplığında');
+    get.disabled=true;toast('İndiriliyor…');
+    try{
+      const r=await fetch(x.url);if(!r.ok)throw 0;
+      let b=await r.blob();if(!b.type.startsWith('audio'))b=new Blob([b],{type:'audio/mpeg'});
+      if(done())return;
+      const t={id:Date.now()+'-'+Math.random(),ov:x.id,name,artist:by,blob:b,fav:false};
+      tracks.push(t);save(t);render();prepare([t]);
+      get.classList.add('liked');get.innerHTML=svg('<path d="M5 12l5 5 9-10"/>');toast('İndirildi, internetsiz dinleyebilirsin');
+    }catch(e){toast('Bu şarkı indirilemedi')}
+    get.disabled=false;
+  };
+  row.append(hit,du,get);return row;
+}
+async function osearch(){
+  const q=$('oq').value.trim(),R=$('ores'),job=++ojob;if(!q)return;
+  const msg=m=>{R.innerHTML='';const d=el('div','empty');d.textContent=m;R.append(d)};
+  msg('Aranıyor…');
+  try{
+    const r=await fetch('https://api.openverse.org/v1/audio/?category=music&page_size=20&q='+encodeURIComponent(q));
+    if(job!==ojob)return;
+    if(!r.ok)throw new Error(r.status===429?'Arama sınırı doldu, biraz sonra dene':'Arama yapılamadı');
+    const d=await r.json();if(job!==ojob)return;
+    if(!d.results.length)return msg('Sonuç yok. İngilizce bir kelime dene: lofi, piano, chill…');
+    R.innerHTML='';d.results.forEach(x=>R.append(orow(x)));
+  }catch(e){if(job===ojob)msg(navigator.onLine?e.message:'İnternet yok. İndirdiklerin Kitaplık’ta.')}
+}
+$('ogo').onclick=osearch;
+$('oq').onkeydown=e=>{if(e.key==='Enter')osearch()};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 
 (async()=>{db=await openDB();tracks=await load();render();sync();prepare(tracks)})();
 </script>
