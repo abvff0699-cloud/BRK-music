@@ -153,6 +153,7 @@ video{width:100%;border-radius:14px;margin-top:14px;max-height:36vh;background:#
 #yt #yErr:empty{display:none}#yt #yErr{margin:0}
 #yBack,#yFwd{font-size:13px;font-weight:700;width:42px}
 #yQueue .count{margin-top:8px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -169,7 +170,7 @@ video{width:100%;border-radius:14px;margin-top:14px;max-height:36vh;background:#
   <div class="view" id="v-explore"><h1>Keşfet</h1>
     <div class="tabs" id="src"><button class="on" data-s="com">Topluluk</button><button data-s="yt">YouTube</button><button data-s="ov">İndirilebilir</button></div>
     <div id="feed"></div>
-    <div id="obox" hidden><div class="yrowin"><input type="search" id="oq" placeholder="lofi, piano, chill…" enterkeyhint="search"><button id="ogo">Ara</button></div><div class="count">İNDİRMESİ SERBEST MÜZİKLER</div><div id="ores"></div></div>
+    <div id="obox" hidden><div class="yrowin"><input type="search" id="oq" placeholder="lofi, piano, chill…" enterkeyhint="search"><button id="ogo">Ara</button></div><div class="chips" id="ogen"><button data-q="pop">Pop</button><button data-q="rock">Rock</button><button data-q="hip hop">Rap</button><button data-q="lofi">Lofi</button><button data-q="electronic">Elektronik</button><button data-q="piano">Piyano</button><button data-q="chill">Sakin</button><button data-q="turkish">Türk</button></div><div class="count">İNDİRMESİ SERBEST MÜZİKLER</div><div id="ores"></div><button class="btn ghost" id="omore" hidden>Daha fazla göster</button></div>
     <div id="ybox" hidden><div class="yrowin"><input type="search" id="yq" placeholder="Link yapıştır ya da ara" enterkeyhint="search"><button id="ygo">Aç</button></div><div id="yres"></div></div></div>
   <div class="view" id="v-lib">
     <h1 id="hello">Kitaplık</h1>
@@ -838,20 +839,27 @@ function orow(x){
   };
   row.append(hit,du,get);return row;
 }
-async function osearch(){
-  const q=$('oq').value.trim(),R=$('ores'),job=++ojob;if(!q)return;
-  const msg=m=>{R.innerHTML='';const d=el('div','empty');d.textContent=m;R.append(d)};
-  msg('Aranıyor…');
+let oq='',opage=1;
+async function osearch(more){
+  const R=$('ores'),M=$('omore');more=more===true;
+  if(!more){const q=$('oq').value.trim();if(!q)return;oq=q;opage=1;R.innerHTML=''}
+  const job=++ojob,page=more?opage+1:1;
+  const msg=m=>{if(more)return toast(m);R.innerHTML='';const d=el('div','empty');d.textContent=m;R.append(d)};
+  if(more)toast('Yükleniyor…');else msg('Aranıyor…');
+  M.hidden=true;
   try{
-    const r=await fetch('https://api.openverse.org/v1/audio/?category=music&page_size=20&q='+encodeURIComponent(q));
+    const r=await fetch('https://api.openverse.org/v1/audio/?category=music&page_size=20&page='+page+'&q='+encodeURIComponent(oq));
     if(job!==ojob)return;
     if(!r.ok)throw new Error(r.status===429?'Arama sınırı doldu, biraz sonra dene':'Arama yapılamadı');
     const d=await r.json();if(job!==ojob)return;
-    if(!d.results.length)return msg('Sonuç yok. İngilizce bir kelime dene: lofi, piano, chill…');
-    R.innerHTML='';d.results.forEach(x=>R.append(orow(x)));
-  }catch(e){if(job===ojob)msg(navigator.onLine?e.message:'İnternet yok. İndirdiklerin Kitaplık’ta.')}
+    if(!more){R.innerHTML='';if(!d.results.length)return msg('Sonuç yok. İngilizce bir kelime dene.')}
+    d.results.forEach(x=>R.append(orow(x)));opage=page;
+    M.hidden=!(page<Math.min(d.page_count||1,12));
+  }catch(e){if(job===ojob){msg(navigator.onLine?e.message:'İnternet yok. İndirdiklerin Kitaplık’ta.');M.hidden=!more}}
 }
-$('ogo').onclick=osearch;
+$('omore').onclick=()=>osearch(true);
+document.querySelectorAll('#ogen button').forEach(b=>b.onclick=()=>{$('oq').value=b.dataset.q;osearch()});
+$('ogo').onclick=()=>osearch();
 $('oq').onkeydown=e=>{if(e.key==='Enter')osearch()};
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
